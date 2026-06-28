@@ -1,0 +1,19 @@
+# Binaries
+cettasniper
+cetta-sniper
+
+# Test binary
+*.test
+
+# Go coverage
+*.out
+*.prof
+
+# Dependency directory
+vendor/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

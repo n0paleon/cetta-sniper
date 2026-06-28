@@ -1,0 +1,10 @@
+# CettaSniper default configuration
+target:
+  url: ""
+  number: 100
+  concurrent: 10
+  rate: 0
+  timeout: 30s
+output:
+  format: ""
+  file: ""
