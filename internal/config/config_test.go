@@ -98,19 +98,6 @@ func TestValidateNegativeRateLimit(t *testing.T) {
 	}
 }
 
-func TestValidateInvalidOutputExtension(t *testing.T) {
-	cfg := New()
-	cfg.TargetURL = "https://example.com"
-	cfg.OutputFile = "results.txt"
-	err := cfg.Validate()
-	if err == nil {
-		t.Fatal("expected error for invalid output extension")
-	}
-	if err.Error() != "Error: output file must end in .json or .csv" {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
 func TestValidateConcurrencyCap(t *testing.T) {
 	cfg := New()
 	cfg.TargetURL = "https://example.com"

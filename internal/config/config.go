@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -22,7 +21,6 @@ type Config struct {
 	RateLimit    float64
 	Insecure     bool
 	Headers      map[string]string
-	OutputFile   string
 	Timeout      time.Duration
 	Verbose      bool
 }
@@ -64,13 +62,6 @@ func (c *Config) Validate() error {
 
 	if c.Timeout <= 0 {
 		return fmt.Errorf("Error: --timeout must be a positive duration (e.g., 10s, 500ms)")
-	}
-
-	if c.OutputFile != "" {
-		ext := strings.ToLower(filepath.Ext(c.OutputFile))
-		if ext != ".json" && ext != ".csv" {
-			return fmt.Errorf("Error: output file must end in .json or .csv")
-		}
 	}
 
 	for key := range c.Headers {

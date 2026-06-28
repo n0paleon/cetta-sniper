@@ -2,9 +2,7 @@ package cmd
 
 import (
 	"context"
-	"fmt"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -20,7 +18,6 @@ var (
 	concurrent  int
 	rateLimit   float64
 	headers     []string
-	outputFile  string
 	timeout     time.Duration
 	insecure    bool
 	verbose     bool
@@ -39,7 +36,6 @@ func init() {
 	fireCmd.Flags().IntVarP(&concurrent, "concurrent", "c", config.DefaultConcurrency, "Max concurrent in-flight requests")
 	fireCmd.Flags().Float64VarP(&rateLimit, "rate", "r", 0, "Rate limit in req/s (0 = unlimited)")
 	fireCmd.Flags().StringArrayVarP(&headers, "header", "H", nil, "Custom header \"Key: Value\" (repeatable)")
-	fireCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Output file (.json or .csv)")
 	fireCmd.Flags().DurationVarP(&timeout, "timeout", "t", config.DefaultTimeout, "Per-request timeout")
 	fireCmd.Flags().BoolVarP(&insecure, "insecure", "k", false, "Skip TLS certificate verification")
 	fireCmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Enable debug logging")
@@ -54,7 +50,6 @@ func runFire(cmd *cobra.Command, args []string) error {
 	cfg.TotalRequests = numRequests
 	cfg.Concurrency = concurrent
 	cfg.RateLimit = rateLimit
-	cfg.OutputFile = outputFile
 	cfg.Timeout = timeout
 	cfg.Insecure = insecure
 	cfg.Verbose = verbose
@@ -85,22 +80,6 @@ func runFire(cmd *cobra.Command, args []string) error {
 	summary := e.Run(ctx, r.UpdateProgress)
 
 	r.PrintSummary(summary)
-
-	if outputFile != "" {
-		ext := filepath.Ext(outputFile)
-		switch ext {
-		case ".json":
-			if err := reporter.ExportJSON(outputFile, summary); err != nil {
-				return fmt.Errorf("failed to export JSON: %w", err)
-			}
-			fmt.Printf("Results exported to %s\n", outputFile)
-		case ".csv":
-			if err := reporter.ExportCSV(outputFile, summary); err != nil {
-				return fmt.Errorf("failed to export CSV: %w", err)
-			}
-			fmt.Printf("Results exported to %s\n", outputFile)
-		}
-	}
 
 	return nil
 }
