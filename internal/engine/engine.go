@@ -56,7 +56,10 @@ func (e *Engine) Run(ctx context.Context, onProgress ProgressFunc) RunSummary {
 	var mu sync.Mutex
 	var completed int64
 
-	rateLimiter := newRateLimiter(e.cfg.RateLimit)
+	rateLimiter := newGlobalRateLimiter(e.cfg.RateLimit)
+	if rateLimiter != nil {
+		defer rateLimiter.Stop()
+	}
 	concurrency := e.cfg.Concurrency
 	if concurrency > e.cfg.TotalRequests {
 		concurrency = e.cfg.TotalRequests
@@ -161,22 +164,31 @@ func (e *Engine) Close() {
 	}
 }
 
-func newRateLimiter(rateLimit float64) *rateLimiter {
+func newGlobalRateLimiter(rateLimit float64) *globalRateLimiter {
 	if rateLimit <= 0 {
 		return nil
 	}
-	return &rateLimiter{interval: time.Duration(float64(time.Second) / rateLimit)}
+	interval := time.Duration(float64(time.Second) / rateLimit)
+	return &globalRateLimiter{
+		ticker:   time.NewTicker(interval),
+		interval: interval,
+	}
 }
 
-type rateLimiter struct {
+type globalRateLimiter struct {
+	ticker   *time.Ticker
 	interval time.Duration
 }
 
-func (r *rateLimiter) Wait(ctx context.Context) error {
+func (g *globalRateLimiter) Wait(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(r.interval):
+	case <-g.ticker.C:
 		return nil
 	}
+}
+
+func (g *globalRateLimiter) Stop() {
+	g.ticker.Stop()
 }

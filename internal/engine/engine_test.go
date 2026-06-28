@@ -145,6 +145,158 @@ func TestEngineFailedRequests(t *testing.T) {
 	}
 }
 
+func TestGlobalRateLimiterEnforcement(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	cfg := newTestConfig(server.URL, 10)
+	cfg.Concurrency = 5
+	cfg.RateLimit = 2
+
+	logger := zerolog.Nop()
+	e := New(cfg, logger)
+	defer e.Close()
+
+	start := time.Now()
+	summary := e.Run(context.Background(), nil)
+	elapsed := time.Since(start)
+
+	if summary.TotalSent != 10 {
+		t.Errorf("expected 10 total, got %d", summary.TotalSent)
+	}
+
+	minDuration := 4 * time.Second
+	if elapsed < minDuration {
+		t.Errorf("expected duration >= %v for global rate=2 with 10 requests, got %v", minDuration, elapsed)
+	}
+}
+
+func TestGlobalRateConcurrencyIndependence(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	logger := zerolog.Nop()
+
+	cfg1 := newTestConfig(server.URL, 6)
+	cfg1.Concurrency = 1
+	cfg1.RateLimit = 2
+	e1 := New(cfg1, logger)
+	start1 := time.Now()
+	e1.Run(context.Background(), nil)
+	elapsed1 := time.Since(start1)
+	e1.Close()
+
+	cfg5 := newTestConfig(server.URL, 6)
+	cfg5.Concurrency = 5
+	cfg5.RateLimit = 2
+	e5 := New(cfg5, logger)
+	start5 := time.Now()
+	e5.Run(context.Background(), nil)
+	elapsed5 := time.Since(start5)
+	e5.Close()
+
+	diff := elapsed1 - elapsed5
+	if diff < 0 {
+		diff = -diff
+	}
+	avg := (elapsed1 + elapsed5) / 2
+	if avg == 0 {
+		t.Fatal("both runs completed instantly — cannot compare")
+	}
+	pctDiff := float64(diff) / float64(avg) * 100
+	if pctDiff > 30 {
+		t.Errorf("duration variance too high: concurrency=1 took %v, concurrency=5 took %v (%.1f%% diff)", elapsed1, elapsed5, pctDiff)
+	}
+}
+
+func TestGlobalRateContextCancellation(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	cfg := newTestConfig(server.URL, 100)
+	cfg.Concurrency = 5
+	cfg.RateLimit = 10
+
+	logger := zerolog.Nop()
+	e := New(cfg, logger)
+	defer e.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	summary := e.Run(ctx, nil)
+	elapsed := time.Since(start)
+
+	if elapsed > 2*time.Second {
+		t.Errorf("expected clean exit within 2s after context cancel, took %v", elapsed)
+	}
+	if summary.TotalSent == 0 {
+		t.Error("expected at least 1 request before cancellation")
+	}
+}
+
+func TestGlobalRateSingleWorker(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	cfg := newTestConfig(server.URL, 6)
+	cfg.Concurrency = 1
+	cfg.RateLimit = 3
+
+	logger := zerolog.Nop()
+	e := New(cfg, logger)
+	defer e.Close()
+
+	start := time.Now()
+	summary := e.Run(context.Background(), nil)
+	elapsed := time.Since(start)
+
+	if summary.TotalSent != 6 {
+		t.Errorf("expected 6 total, got %d", summary.TotalSent)
+	}
+
+	minDuration := time.Duration(float64(time.Second) * (6.0/3.0) * 0.8)
+	if elapsed < minDuration {
+		t.Errorf("expected duration >= %v for rate=3 with 6 requests, got %v", minDuration, elapsed)
+	}
+}
+
+func TestNoRateLimitNoDelay(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	cfg := newTestConfig(server.URL, 20)
+	cfg.Concurrency = 5
+	cfg.RateLimit = 0
+
+	logger := zerolog.Nop()
+	e := New(cfg, logger)
+	defer e.Close()
+
+	start := time.Now()
+	summary := e.Run(context.Background(), nil)
+	elapsed := time.Since(start)
+
+	if summary.TotalSent != 20 {
+		t.Errorf("expected 20 total, got %d", summary.TotalSent)
+	}
+
+	if elapsed > 2*time.Second {
+		t.Errorf("expected completion < 2s without rate limit, got %v", elapsed)
+	}
+}
+
 func TestEngineConcurrencyCap(t *testing.T) {
 	cfg := newTestConfig("https://example.com", 3)
 	cfg.Concurrency = 10
